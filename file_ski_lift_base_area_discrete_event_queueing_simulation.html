@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alpine Base Lift — Discrete-Event Queueing Simulation</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & ALPINE THEME PALETTE (No external dependencies)
+       ========================================================================== */
+    :root {
+      --bg-app: #f0f4f8;
+      --bg-panel: #ffffff;
+      --bg-subtle: #e6eef6;
+      --bg-track: #d9e2ec;
+      --text-primary: #102a43;
+      --text-secondary: #486581;
+      --text-muted: #627d98;
+      --border-color: #bcccdc;
+      --border-light: #d9e2ec;
+
+      /* Alpine Accents */
+      --express-primary: #d97706;
+      --express-bg: #fef3c7;
+      --express-border: #f59e0b;
+      --express-dark: #92400e;
+
+      --regular-primary: #0284c7;
+      --regular-bg: #e0f2fe;
+      --regular-border: #38bdf8;
+      --regular-dark: #075985;
+
+      --pine-primary: #15803d;
+      --pine-bg: #dcfce7;
+      --pine-border: #4ade80;
+
+      --danger-primary: #dc2626;
+      --danger-bg: #fee2e2;
+
+      --shadow-sm: 0 1px 3px rgba(16, 42, 67, 0.08);
+      --shadow-md: 0 4px 12px rgba(16, 42, 67, 0.1);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      line-height: 1.45;
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ==========================================================================
+       HEADER & TOP BAR
+       ========================================================================== */
+    header {
+      background: linear-gradient(135deg, #102a43 0%, #1e3a5f 100%);
+      color: #ffffff;
+      padding: 16px 24px;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      font-size: 0.85rem;
+      color: #bcccdc;
+    }
+
+    .sim-clock-box {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 8px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .clock-display {
+      text-align: right;
+    }
+
+    .clock-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #bcccdc;
+      display: block;
+    }
+
+    .clock-value {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(255, 255, 255, 0.15);
+      color: #e0f2fe;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #94a3b8;
+    }
+
+    .status-pill.running .status-dot {
+      background-color: #4ade80;
+      box-shadow: 0 0 8px #4ade80;
+    }
+
+    .status-pill.paused .status-dot {
+      background-color: #fbbf24;
+    }
+
+    /* ==========================================================================
+       MAIN GRID LAYOUT
+       ========================================================================== */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 18px;
+    }
+
+    .panel-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 8px;
+    }
+
+    /* ==========================================================================
+       CONTROLS SIDEBAR
+       ========================================================================== */
+    .controls-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .transport-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 0.875rem;
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-start {
+      background-color: var(--pine-primary);
+      color: #ffffff;
+    }
+
+    .btn-start:hover:not(:disabled) {
+      background-color: #166534;
+    }
+
+    .btn-pause {
+      background-color: #f59e0b;
+      color: #ffffff;
+    }
+
+    .btn-pause:hover:not(:disabled) {
+      background-color: #d97706;
+    }
+
+    .btn-reset {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      border-color: var(--border-color);
+    }
+
+    .btn-reset:hover:not(:disabled) {
+      background-color: #d9e2ec;
+    }
+
+    /* Speed Selector */
+    .speed-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .speed-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .speed-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg-subtle);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+    }
+
+    .speed-btn {
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 8px;
+      font-size: 0.8rem;
+      border-radius: 4px;
+    }
+
+    .speed-btn.active {
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Sliders */
+    .slider-control {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-top: 4px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.82rem;
+    }
+
+    .slider-header label {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .slider-val {
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-weight: 700;
+      color: var(--regular-primary);
+      background: var(--regular-bg);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.78rem;
+    }
+
+    .slider-val.express-val {
+      color: var(--express-dark);
+      background: var(--express-bg);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      background: var(--bg-track);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    .fixed-badge {
+      font-size: 0.75rem;
+      color: var(--express-dark);
+      background: var(--express-bg);
+      border: 1px solid var(--express-border);
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       RIGHT WORKSPACE: STATS + VISUAL LIFT BASE + EVENT LOG
+       ========================================================================== */
+    .workspace-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* KPI Stats Cards */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 768px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .stat-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-sub {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Visual Lift Base Area */
+    .base-area-container {
+      background: linear-gradient(180deg, #e2e8f0 0%, #f8fafc 22%, #ffffff 100%);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .lift-chair-banner {
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: var(--radius-md);
+      padding: 10px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 3px solid #38bdf8;
+    }
+
+    .lanes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .lane-column {
+      background: #f8fafc;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      min-height: 360px;
+      overflow: hidden;
+      transition: opacity 0.2s ease, border-color 0.2s ease;
+    }
+
+    .lane-column.express-lane {
+      border: 2px solid var(--express-border);
+      background: #fffbeb;
+    }
+
+    .lane-column.closing-lane {
+      border-style: dashed;
+      border-color: #94a3b8;
+      opacity: 0.75;
+    }
+
+    .lane-header {
+      padding: 10px;
+      text-align: center;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--regular-bg);
+    }
+
+    .express-lane .lane-header {
+      background: var(--express-bg);
+      border-bottom-color: #fde68a;
+    }
+
+    .closing-lane .lane-header {
+      background: #e2e8f0;
+    }
+
+    .lane-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--regular-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .express-lane .lane-title {
+      color: var(--express-dark);
+    }
+
+    .closing-lane .lane-title {
+      color: #475569;
+    }
+
+    .util-badge {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.8);
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* RFID Gate / Active Service Box */
+    .gate-station {
+      padding: 10px;
+      background: #ffffff;
+      border-bottom: 2px dashed var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .gate-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .service-slot {
+      min-height: 54px;
+      border-radius: var(--radius-sm);
+      border: 1.5px dashed var(--border-color);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      background: #f1f5f9;
+      transition: all 0.15s ease;
+    }
+
+    .service-slot.serving-regular {
+      border-style: solid;
+      border-color: var(--regular-primary);
+      background: var(--regular-bg);
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+    }
+
+    .service-slot.serving-express {
+      border-style: solid;
+      border-color: var(--express-primary);
+      background: var(--express-bg);
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(0, 0, 0, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--regular-primary);
+      width: 0%;
+      transition: width 0.08s linear;
+    }
+
+    .serving-express .progress-fill {
+      background: var(--express-primary);
+    }
+
+    /* Waiting Queue Area */
+    .queue-area {
+      flex: 1;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+
+    .queue-count-bar {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+      margin-bottom: 2px;
+    }
+
+    .skier-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 9px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #ffffff;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      animation: slideIn 0.18s ease-out;
+    }
+
+    .skier-pill.express {
+      border-left: 4px solid var(--express-primary);
+    }
+
+    .skier-pill.regular {
+      border-left: 4px solid var(--regular-primary);
+    }
+
+    .skier-id {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-primary);
+    }
+
+    .skier-wait {
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .skier-wait.long-wait {
+      color: var(--danger-primary);
+      font-weight: 700;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* ==========================================================================
+       BOTTOM ROW: EVENT LOG & ASSUMPTIONS
+       ========================================================================== */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .bottom-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .event-log-list {
+      height: 230px;
+      overflow-y: auto;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.78rem;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .log-entry {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .log-time {
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .log-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .tag-arrive {
+      background: #0369a1;
+      color: #e0f2fe;
+    }
+
+    .tag-serve {
+      background: #b45309;
+      color: #fef3c7;
+    }
+
+    .tag-depart {
+      background: #15803d;
+      color: #dcfce7;
+    }
+
+    .tag-system {
+      background: #475569;
+      color: #f1f5f9;
+    }
+
+    .assumptions-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+    }
+
+    .assumptions-list li {
+      position: relative;
+      padding-left: 16px;
+    }
+
+    .assumptions-list li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--regular-primary);
+      font-weight: 700;
+    }
+
+    .assumptions-list strong {
+      color: var(--text-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <!-- Inline SVG Ski Lift Chair Icon -->
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="2" y1="5" x2="22" y2="2"></line>
+            <line x1="12" y1="3.5" x2="12" y2="12"></line>
+            <path d="M7 12h10v5a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-5z"></path>
+            <line x1="6" y1="21" x2="18" y2="21"></line>
+          </svg>
+        </div>
+        <div>
+          <h1>Alpine Express Base Lift — Queueing Simulation</h1>
+          <p>Discrete-Event Simulation • Future Event List (FEL) • FCFS &amp; Join-Shortest-Queue</p>
+        </div>
+      </div>
+
+      <div class="sim-clock-box">
+        <div id="statusPill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="statusText">Ready</span>
+        </div>
+        <div class="clock-display">
+          <span class="clock-label">Simulated Time</span>
+          <span id="simClock" class="clock-value">00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT GRID -->
+    <div class="main-grid">
+      <!-- LEFT SIDEBAR: CONTROLS & PARAMETERS -->
+      <aside class="panel controls-stack">
+        <div class="panel-title">Simulation Controls</div>
+
+        <div class="transport-bar">
+          <button id="btnStart" class="btn-start" type="button">
+            <span>▶ Start</span>
+          </button>
+          <button id="btnPause" class="btn-pause" type="button" disabled>
+            <span>⏸ Pause</span>
+          </button>
+          <button id="btnReset" class="btn-reset" type="button">
+            <span>↺ Reset</span>
+          </button>
+        </div>
+
+        <div class="speed-group">
+          <span class="speed-label">Playback Speed (Display Pace Only)</span>
+          <div class="speed-pills" role="group" aria-label="Playback speed">
+            <button type="button" class="speed-btn active" data-speed="1">1x</button>
+            <button type="button" class="speed-btn" data-speed="5">5x</button>
+            <button type="button" class="speed-btn" data-speed="20">20x</button>
+          </div>
+        </div>
+
+        <div class="panel-title" style="margin-top: 6px;">System Parameters</div>
+
+        <!-- Mean Inter-Arrival Time -->
+        <div class="slider-control">
+          <div class="slider-header">
+            <label for="sliderArrival">Mean Time Between Arrivals</label>
+            <span id="valArrival" class="slider-val">20 s</span>
+          </div>
+          <input id="sliderArrival" type="range" min="4" max="60" step="1" value="20" />
+        </div>
+
+        <!-- Regular Lanes -->
+        <div class="slider-control">
+          <div class="slider-header">
+            <label for="sliderRegLanes">Regular Lanes (1 Attendant ea.)</label>
+            <span id="valRegLanes" class="slider-val">3 lanes</span>
+          </div>
+          <input id="sliderRegLanes" type="range" min="1" max="5" step="1" value="3" />
+        </div>
+
+        <!-- Fixed Express Lane -->
+        <div class="fixed-badge">
+          <span>★ Express Lane (1 Attendant)</span>
+          <span>Fixed: 1</span>
+        </div>
+
+        <!-- Express Share -->
+        <div class="slider-control">
+          <div class="slider-header">
+            <label for="sliderExpressShare">Express Share of Skiers</label>
+            <span id="valExpressShare" class="slider-val express-val">20%</span>
+          </div>
+          <input id="sliderExpressShare" type="range" min="0" max="80" step="5" value="20" />
+        </div>
+
+        <!-- Mean Service Time Regular -->
+        <div class="slider-control">
+          <div class="slider-header">
+            <label for="sliderRegService">Mean Service Time (Regular)</label>
+            <span id="valRegService" class="slider-val">30 s</span>
+          </div>
+          <input id="sliderRegService" type="range" min="5" max="60" step="1" value="30" />
+        </div>
+
+        <!-- Mean Service Time Express -->
+        <div class="slider-control">
+          <div class="slider-header">
+            <label for="sliderExpService">Mean Service Time (Express)</label>
+            <span id="valExpService" class="slider-val express-val">15 s</span>
+          </div>
+          <input id="sliderExpService" type="range" min="5" max="45" step="1" value="15" />
+        </div>
+      </aside>
+
+      <!-- RIGHT WORKSPACE -->
+      <main class="workspace-stack">
+        <!-- LIVE KPI METRICS -->
+        <section class="stats-grid" aria-label="Live Simulation Statistics">
+          <div class="stat-card">
+            <div class="stat-label">Skiers Loaded</div>
+            <div id="statLoaded" class="stat-value">0</div>
+            <div id="statLoadedBreakdown" class="stat-sub">0 Regular • 0 Express</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-label">Avg Wait (Regular)</div>
+            <div id="statWaitReg" class="stat-value">0.0 s</div>
+            <div id="statServedReg" class="stat-sub">0 skiers entered gate</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-label">Avg Wait (Express)</div>
+            <div id="statWaitExp" class="stat-value" style="color: var(--express-dark);">0.0 s</div>
+            <div id="statServedExp" class="stat-sub">0 skiers entered gate</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-label">Longest Line Seen</div>
+            <div id="statMaxLine" class="stat-value">0</div>
+            <div id="statMaxLineLane" class="stat-sub">Waiting skiers (excl. gate)</div>
+          </div>
+        </section>
+
+        <!-- VISUAL LANES & RFID GATES -->
+        <section class="base-area-container" aria-label="Lift Base Corrals">
+          <div class="lift-chair-banner">
+            <span>▲ Chairlift Loading Zone (Departures Exit Top)</span>
+            <span id="arrivalRateSummary">Arrival Rate: 3.0 skiers/min</span>
+          </div>
+
+          <div id="lanesGrid" class="lanes-grid">
+            <!-- Dynamically rendered lanes -->
+          </div>
+        </section>
+
+        <!-- EVENT LOG & ASSUMPTIONS -->
+        <section class="bottom-grid">
+          <div class="panel">
+            <div class="panel-title">
+              <span>Discrete-Event Log (Last 30 Events)</span>
+              <span id="felCountBadge" style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted);">FEL Size: 0</span>
+            </div>
+            <div id="eventLog" class="event-log-list" role="log" aria-live="off">
+              <div class="log-entry">
+                <span class="log-time">[00:00]</span>
+                <span class="log-tag tag-system">INIT</span>
+                <span>Press Start to begin discrete-event simulation.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">Queueing Model &amp; Assumptions</div>
+            <ul class="assumptions-list">
+              <li><strong>Discrete-Event Engine:</strong> Driven strictly by a time-sorted Future Event List (FEL) of <code>ARRIVAL</code> and <code>DEPARTURE</code> events. Playback speed scales clock progression without altering event math.</li>
+              <li><strong>Poisson Arrivals:</strong> Inter-arrival gaps follow an exponential distribution with mean <em>1/&lambda;</em>.</li>
+              <li><strong>Routing &amp; Discipline:</strong> Express skiers exclusively enter the single Express lane. Regular skiers use <strong>Join-Shortest-Queue (JSQ)</strong> across open Regular lanes (counting total skiers in lane including active service; ties broken by lowest lane number).</li>
+              <li><strong>No Jockeying:</strong> Once a skier joins a corral, they remain in that lane until loaded (FCFS). If Regular lanes are reduced mid-run, closing lanes finish serving existing skiers before disappearing.</li>
+              <li><strong>Exponential Service:</strong> RFID pass scan and chair loading times are exponentially distributed with separate means for Regular and Express attendants.</li>
+            </ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * SKI LIFT BASE AREA — DISCRETE-EVENT QUEUEING SIMULATION
+     * Pure Vanilla JS, self-contained, zero external libraries.
+     * ==========================================================================
+     */
+    (function () {
+      "use strict";
+
+      /* ------------------------------------------------------------------------
+         1. SIMULATION PARAMETERS & STATE
+         ------------------------------------------------------------------------ */
+      const params = {
+        meanInterArrival: 20,   // seconds
+        regularLaneCount: 3,    // 1 to 5
+        expressShare: 0.20,     // 0.0 to 0.80
+        meanServiceReg: 30,     // seconds
+        meanServiceExp: 15,     // seconds
+        speedMultiplier: 1      // 1, 5, or 20
+      };
+
+      const sim = {
+        running: false,
+        clock: 0,               // Current simulated time in seconds
+        lastFrameTs: null,      // Performance.now() of previous animation frame
+        fel: [],                // Sorted Future Event List: { time, type, laneId }
+        lanes: [],              // Array of lane objects (index 0 = Express, 1..N = Regular)
+        nextSkierId: 1,
+        eventLog: [],           // Last 30 formatted events
+
+        // Aggregate Metrics
+        stats: {
+          loadedTotal: 0,
+          loadedReg: 0,
+          loadedExp: 0,
+          waitSumReg: 0,
+          waitCountReg: 0,
+          waitSumExp: 0,
+          waitCountExp: 0,
+          maxQueueLength: 0,
+          maxQueueLaneLabel: "—"
+        }
+      };
+
+      /* ------------------------------------------------------------------------
+         2. DOM REFERENCES
+         ------------------------------------------------------------------------ */
+      const dom = {
+        btnStart: document.getElementById("btnStart"),
+        btnPause: document.getElementById("btnPause"),
+        btnReset: document.getElementById("btnReset"),
+        speedBtns: document.querySelectorAll(".speed-btn"),
+
+        sliderArrival: document.getElementById("sliderArrival"),
+        valArrival: document.getElementById("valArrival"),
+        sliderRegLanes: document.getElementById("sliderRegLanes"),
+        valRegLanes: document.getElementById("valRegLanes"),
+        sliderExpressShare: document.getElementById("sliderExpressShare"),
+        valExpressShare: document.getElementById("valExpressShare"),
+        sliderRegService: document.getElementById("sliderRegService"),
+        valRegService: document.getElementById("valRegService"),
+        sliderExpService: document.getElementById("sliderExpService"),
+        valExpService: document.getElementById("valExpService"),
+
+        simClock: document.getElementById("simClock"),
+        statusPill: document.getElementById("statusPill"),
+        statusText: document.getElementById("statusText"),
+        arrivalRateSummary: document.getElementById("arrivalRateSummary"),
+
+        statLoaded: document.getElementById("statLoaded"),
+        statLoadedBreakdown: document.getElementById("statLoadedBreakdown"),
+        statWaitReg: document.getElementById("statWaitReg"),
+        statServedReg: document.getElementById("statServedReg"),
+        statWaitExp: document.getElementById("statWaitExp"),
+        statServedExp: document.getElementById("statServedExp"),
+        statMaxLine: document.getElementById("statMaxLine"),
+        statMaxLineLane: document.getElementById("statMaxLineLane"),
+
+        lanesGrid: document.getElementById("lanesGrid"),
+        eventLog: document.getElementById("eventLog"),
+        felCountBadge: document.getElementById("felCountBadge")
+      };
+
+      /* ------------------------------------------------------------------------
+         3. STOCHASTIC & FORMATTING HELPERS
+         ------------------------------------------------------------------------ */
+      /**
+       * Draws an exponentially distributed random variate with given mean.
+       * Uses inverse transform sampling: -mean * ln(1 - U).
+       */
+      function expRandom(mean) {
+        const u = Math.random();
+        // Guard against log(0)
+        const safeU = u >= 1 ? 0.9999999 : u;
+        return -mean * Math.log(1 - safeU);
+      }
+
+      /**
+       * Formats simulation seconds into MM:SS or HH:MM:SS.
+       */
+      function formatSimTime(seconds) {
+        const totalSec = Math.floor(seconds);
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+
+        const mm = String(mins).padStart(2, "0");
+        const ss = String(secs).padStart(2, "0");
+        if (hrs > 0) {
+          return `${String(hrs).padStart(2, "0")}:${mm}:${ss}`;
+        }
+        return `${mm}:${ss}`;
+      }
+
+      /* ------------------------------------------------------------------------
+         4. FUTURE EVENT LIST (FEL) MANAGEMENT
+         ------------------------------------------------------------------------ */
+      /**
+       * Inserts an event into the FEL while maintaining ascending chronological order.
+       */
+      function scheduleEvent(event) {
+        let idx = sim.fel.length;
+        for (let i = 0; i < sim.fel.length; i++) {
+          if (event.time < sim.fel[i].time) {
+            idx = i;
+            break;
+          }
+        }
+        sim.fel.splice(idx, 0, event);
+      }
+
+      /**
+       * Removes and returns the earliest event from the FEL.
+       */
+      function popNextEvent() {
+        return sim.fel.shift();
+      }
+
+      /* ------------------------------------------------------------------------
+         5. LANE MANAGEMENT & INITIALIZATION
+         ------------------------------------------------------------------------ */
+      function createLane(id, type, label) {
+        return {
+          id,                 // 0 for Express, 1..5 for Regular
+          type,               // "EXPRESS" or "REGULAR"
+          label,              // "Express" or "Lane 1"
+          active: true,       // False if user reduced lane count while skiers remain
+          currentSkier: null, // Skier currently at RFID gate / loading
+          serviceStart: 0,    // Sim time when current service began
+          serviceEnd: 0,      // Sim time when current service finishes
+          queue: [],          // Array of waiting skier objects (FCFS)
+          busyTime: 0         // Total accumulated attendant busy time (seconds)
+        };
+      }
+
+      function resetSimulation() {
+        sim.running = false;
+        sim.clock = 0;
+        sim.lastFrameTs = null;
+        sim.fel = [];
+        sim.lanes = [];
+        sim.nextSkierId = 1;
+        sim.eventLog = [];
+
+        sim.stats = {
+          loadedTotal: 0,
+          loadedReg: 0,
+          loadedExp: 0,
+          waitSumReg: 0,
+          waitCountReg: 0,
+          waitSumExp: 0,
+          waitCountExp: 0,
+          maxQueueLength: 0,
+          maxQueueLaneLabel: "—"
+        };
+
+        // Lane 0 is always the single Express Lane
+        sim.lanes.push(createLane(0, "EXPRESS", "Express"));
+
+        // Lanes 1..N are Regular Lanes
+        for (let i = 1; i <= params.regularLaneCount; i++) {
+          sim.lanes.push(createLane(i, "REGULAR", `Lane ${i}`));
+        }
+
+        // Schedule the first skier arrival
+        const firstArrivalGap = expRandom(params.meanInterArrival);
+        scheduleEvent({
+          time: firstArrivalGap,
+          type: "ARRIVAL"
+        });
+
+        pushLog(0, "SYSTEM", `System initialized. First arrival scheduled at ${formatSimTime(firstArrivalGap)}.`);
+        updateTransportUI();
+        renderAll();
+      }
+
+      /**
+       * Dynamically adjusts Regular lanes when the user drags the slider mid-run.
+       */
+      function syncRegularLanes(newCount) {
+        params.regularLaneCount = newCount;
+
+        // Ensure lanes 1..newCount exist and are active
+        for (let i = 1; i <= newCount; i++) {
+          let existing = sim.lanes.find(l => l.id === i);
+          if (existing) {
+            existing.active = true;
+          } else {
+            sim.lanes.push(createLane(i, "REGULAR", `Lane ${i}`));
+          }
+        }
+
+        // Keep lanes sorted by ID (0 = Express, 1..5 = Regular)
+        sim.lanes.sort((a, b) => a.id - b.id);
+
+        // Handle lanes beyond newCount
+        for (let i = sim.lanes.length - 1; i >= 0; i--) {
+          const lane = sim.lanes[i];
+          if (lane.type === "REGULAR" && lane.id > newCount) {
+            if (!lane.currentSkier && lane.queue.length === 0) {
+              // Empty lane can be removed immediately
+              sim.lanes.splice(i, 1);
+            } else {
+              // Mark closing so no new arrivals join; it will drain and close
+              lane.active = false;
+            }
+          }
+        }
+
+        renderAll();
+      }
+
+      /* ------------------------------------------------------------------------
+         6. DISCRETE-EVENT HANDLERS (CORE LOGIC)
+         ------------------------------------------------------------------------ */
+      /**
+       * Step 1: Handle Arrival Event
+       */
+      function handleArrival(eventTime) {
+        const isExpress = Math.random() < params.expressShare;
+        const skier = {
+          id: sim.nextSkierId++,
+          type: isExpress ? "EXPRESS" : "REGULAR",
+          arrivalTime: eventTime
+        };
+
+        let chosenLane = null;
+
+        if (isExpress) {
+          chosenLane = sim.lanes[0]; // Dedicated Express lane
+        } else {
+          // Join-Shortest-Queue across active Regular lanes
+          // Total occupancy = (1 if gate busy else 0) + queue.length
+          let minOccupancy = Infinity;
+          for (let i = 1; i < sim.lanes.length; i++) {
+            const lane = sim.lanes[i];
+            if (!lane.active) continue;
+            const occupancy = (lane.currentSkier ? 1 : 0) + lane.queue.length;
+            if (occupancy < minOccupancy) {
+              minOccupancy = occupancy;
+              chosenLane = lane;
+            }
+          }
+        }
+
+        // Schedule next arrival using current mean inter-arrival parameter
+        const nextGap = expRandom(params.meanInterArrival);
+        scheduleEvent({
+          time: eventTime + nextGap,
+          type: "ARRIVAL"
+        });
+
+        // Place skier into chosen lane
+        if (!chosenLane.currentSkier) {
+          pushLog(
+            eventTime,
+            "ARRIVE",
+            `Skier #${skier.id} (${skier.type}) arrived → ${chosenLane.label} (gate open).`
+          );
+          startService(chosenLane, skier, eventTime);
+        } else {
+          chosenLane.queue.push(skier);
+          // Track longest line seen (waiting skiers excluding the one in service)
+          if (chosenLane.queue.length > sim.stats.maxQueueLength) {
+            sim.stats.maxQueueLength = chosenLane.queue.length;
+            sim.stats.maxQueueLaneLabel = chosenLane.label;
+          }
+          pushLog(
+            eventTime,
+            "ARRIVE",
+            `Skier #${skier.id} (${skier.type}) joined ${chosenLane.label} (pos #${chosenLane.queue.length}).`
+          );
+        }
+      }
+
+      /**
+       * Step 2: Start of Service
+       */
+      function startService(lane, skier, eventTime) {
+        const waitDuration = Math.max(0, eventTime - skier.arrivalTime);
+
+        if (skier.type === "EXPRESS") {
+          sim.stats.waitSumExp += waitDuration;
+          sim.stats.waitCountExp += 1;
+        } else {
+          sim.stats.waitSumReg += waitDuration;
+          sim.stats.waitCountReg += 1;
+        }
+
+        const meanService = skier.type === "EXPRESS" ? params.meanServiceExp : params.meanServiceReg;
+        const serviceDuration = expRandom(meanService);
+
+        lane.currentSkier = skier;
+        lane.serviceStart = eventTime;
+        lane.serviceEnd = eventTime + serviceDuration;
+
+        scheduleEvent({
+          time: lane.serviceEnd,
+          type: "DEPARTURE",
+          laneId: lane.id
+        });
+
+        pushLog(
+          eventTime,
+          "SERVE",
+          `Skier #${skier.id} scanning at ${lane.label} (waited ${waitDuration.toFixed(1)}s, service ${serviceDuration.toFixed(1)}s).`
+        );
+      }
+
+      /**
+       * Step 3: Departure Event
+       */
+      function handleDeparture(laneId, eventTime) {
+        const laneIndex = sim.lanes.findIndex(l => l.id === laneId);
+        if (laneIndex === -1) return;
+
+        const lane = sim.lanes[laneIndex];
+        const departingSkier = lane.currentSkier;
+
+        if (departingSkier) {
+          // Accumulate completed service busy time
+          lane.busyTime += Math.max(0, eventTime - lane.serviceStart);
+
+          sim.stats.loadedTotal += 1;
+          if (departingSkier.type === "EXPRESS") {
+            sim.stats.loadedExp += 1;
+          } else {
+            sim.stats.loadedReg += 1;
+          }
+
+          pushLog(
+            eventTime,
+            "DEPART",
+            `Skier #${departingSkier.id} (${departingSkier.type}) loaded from ${lane.label}.`
+          );
+        }
+
+        lane.currentSkier = null;
+        lane.serviceStart = 0;
+        lane.serviceEnd = 0;
+
+        // If skiers are waiting in this lane, dequeue first in line (FCFS)
+        if (lane.queue.length > 0) {
+          const nextSkier = lane.queue.shift();
+          startService(lane, nextSkier, eventTime);
+        } else if (!lane.active) {
+          // If this lane was marked closing due to slider reduction and is now empty, remove it
+          sim.lanes.splice(laneIndex, 1);
+          pushLog(eventTime, "SYSTEM", `${lane.label} drained and closed.`);
+        }
+      }
+
+      /**
+       * Appends a structured entry to the 30-item rolling event log.
+       */
+      function pushLog(time, tag, message) {
+        sim.eventLog.unshift({
+          timeStr: formatSimTime(time),
+          tag,
+          message
+        });
+        if (sim.eventLog.length > 30) {
+          sim.eventLog.length = 30;
+        }
+      }
+
+      /* ------------------------------------------------------------------------
+         7. ANIMATION LOOP (ADVANCES CLOCK & POPS FEL EVENTS)
+         ------------------------------------------------------------------------ */
+      function animationLoop(nowTs) {
+        if (!sim.running) return;
+
+        if (sim.lastFrameTs !== null) {
+          // Clamp frame delta to avoid massive jumps if tab was backgrounded
+          const realDeltaSec = Math.min((nowTs - sim.lastFrameTs) / 1000, 0.25);
+          const targetSimClock = sim.clock + realDeltaSec * params.speedMultiplier;
+
+          // Process all events in the FEL scheduled up to targetSimClock
+          while (sim.fel.length > 0 && sim.fel[0].time <= targetSimClock) {
+            const event = popNextEvent();
+            // Jump internal clock strictly to the discrete event timestamp
+            sim.clock = event.time;
+
+            if (event.type === "ARRIVAL") {
+              handleArrival(event.time);
+            } else if (event.type === "DEPARTURE") {
+              handleDeparture(event.laneId, event.time);
+            }
+          }
+
+          // Advance visual display clock to targetSimClock between events
+          sim.clock = targetSimClock;
+        }
+
+        sim.lastFrameTs = nowTs;
+        renderAll();
+        requestAnimationFrame(animationLoop);
+      }
+
+      /* ------------------------------------------------------------------------
+         8. UI RENDERING
+         ------------------------------------------------------------------------ */
+      function renderAll() {
+        // 1. Update Simulation Clock
+        dom.simClock.textContent = formatSimTime(sim.clock);
+
+        // 2. Update Live KPI Stats
+        dom.statLoaded.textContent = sim.stats.loadedTotal;
+        dom.statLoadedBreakdown.textContent = `${sim.stats.loadedReg} Regular • ${sim.stats.loadedExp} Express`;
+
+        const avgWaitReg = sim.stats.waitCountReg > 0
+          ? (sim.stats.waitSumReg / sim.stats.waitCountReg).toFixed(1)
+          : "0.0";
+        dom.statWaitReg.textContent = `${avgWaitReg} s`;
+        dom.statServedReg.textContent = `${sim.stats.waitCountReg} skiers entered gate`;
+
+        const avgWaitExp = sim.stats.waitCountExp > 0
+          ? (sim.stats.waitSumExp / sim.stats.waitCountExp).toFixed(1)
+          : "0.0";
+        dom.statWaitExp.textContent = `${avgWaitExp} s`;
+        dom.statServedExp.textContent = `${sim.stats.waitCountExp} skiers entered gate`;
+
+        dom.statMaxLine.textContent = sim.stats.maxQueueLength;
+        dom.statMaxLineLane.textContent = sim.stats.maxQueueLength > 0
+          ? `Peak in ${sim.stats.maxQueueLaneLabel}`
+          : "Waiting skiers (excl. gate)";
+
+        // 3. Render Lanes & Attendant Utilization
+        renderLanes();
+
+        // 4. Render Event Log & FEL Count
+        renderEventLog();
+      }
+
+      function renderLanes() {
+        const htmlParts = [];
+
+        for (const lane of sim.lanes) {
+          const isExpress = lane.type === "EXPRESS";
+          const laneClasses = ["lane-column"];
+          if (isExpress) laneClasses.push("express-lane");
+          if (!lane.active) laneClasses.push("closing-lane");
+
+          // Calculate attendant utilization (completed busy time + in-progress busy time) / clock
+          let totalBusy = lane.busyTime;
+          if (lane.currentSkier && sim.clock > lane.serviceStart) {
+            totalBusy += Math.min(sim.clock, lane.serviceEnd) - lane.serviceStart;
+          }
+          const utilPct = sim.clock > 0
+            ? Math.min(100, (totalBusy / sim.clock) * 100).toFixed(1)
+            : "0.0";
+
+          // Gate / Active Service HTML
+          let serviceHtml = "";
+          if (lane.currentSkier) {
+            const totalDur = Math.max(0.001, lane.serviceEnd - lane.serviceStart);
+            const elapsed = Math.max(0, sim.clock - lane.serviceStart);
+            const pct = Math.min(100, Math.max(0, (elapsed / totalDur) * 100));
+            const remaining = Math.max(0, lane.serviceEnd - sim.clock).toFixed(1);
+            const slotClass = isExpress ? "service-slot serving-express" : "service-slot serving-regular";
+
+            serviceHtml = `
+              <div class="${slotClass}">
+                <div style="display:flex; justify-content:space-between; width:100%; font-size:0.8rem; font-weight:700;">
+                  <span>⛷ Skier #${lane.currentSkier.id}</span>
+                  <span style="font-family:monospace; font-size:0.74rem;">${remaining}s</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width: ${pct.toFixed(1)}%;"></div>
+                </div>
+              </div>
+            `;
+          } else {
+            serviceHtml = `
+              <div class="service-slot">
+                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">
+                  ${lane.active ? "Attendant Idle" : "Closing..."}
+                </span>
+              </div>
+            `;
+          }
+
+          // Waiting Queue HTML
+          let queueItemsHtml = "";
+          if (lane.queue.length === 0) {
+            queueItemsHtml = `
+              <div style="text-align:center; padding:18px 6px; font-size:0.75rem; color:var(--text-muted);">
+                No skiers waiting
+              </div>
+            `;
+          } else {
+            for (let idx = 0; idx < lane.queue.length; idx++) {
+              const skier = lane.queue[idx];
+              const currentWait = Math.max(0, sim.clock - skier.arrivalTime);
+              const waitClass = currentWait > 60 ? "skier-wait long-wait" : "skier-wait";
+              const pillTypeClass = isExpress ? "express" : "regular";
+
+              queueItemsHtml += `
+                <div class="skier-pill ${pillTypeClass}">
+                  <span class="skier-id">
+                    <span style="color:var(--text-muted); font-size:0.7rem;">#${idx + 1}</span>
+                    <span>⛷ Skier #${skier.id}</span>
+                  </span>
+                  <span class="${waitClass}">${currentWait.toFixed(0)}s</span>
+                </div>
+              `;
+            }
+          }
+
+          const titleBadge = isExpress ? "★ Express" : `${lane.label}${lane.active ? "" : " (Closing)"}`;
+
+          htmlParts.push(`
+            <div class="${laneClasses.join(" ")}">
+              <div class="lane-header">
+                <div class="lane-title">${titleBadge}</div>
+                <div class="util-badge">Util: ${utilPct}%</div>
+              </div>
+              <div class="gate-station">
+                <div class="gate-label">
+                  <span>RFID Gate</span>
+                  <span>${lane.currentSkier ? "Scanning" : "Open"}</span>
+                </div>
+                ${serviceHtml}
+              </div>
+              <div class="queue-area">
+                <div class="queue-count-bar">Waiting in Line: ${lane.queue.length}</div>
+                ${queueItemsHtml}
+              </div>
+            </div>
+          `);
+        }
+
+        dom.lanesGrid.innerHTML = htmlParts.join("");
+      }
+
+      function renderEventLog() {
+        dom.felCountBadge.textContent = `FEL Size: ${sim.fel.length}`;
+
+        if (sim.eventLog.length === 0) return;
+
+        const rows = sim.eventLog.map(entry => {
+          let tagClass = "tag-system";
+          if (entry.tag === "ARRIVE") tagClass = "tag-arrive";
+          else if (entry.tag === "SERVE") tagClass = "tag-serve";
+          else if (entry.tag === "DEPART") tagClass = "tag-depart";
+
+          return `
+            <div class="log-entry">
+              <span class="log-time">[${entry.timeStr}]</span>
+              <span class="log-tag ${tagClass}">${entry.tag}</span>
+              <span>${entry.message}</span>
+            </div>
+          `;
+        });
+
+        dom.eventLog.innerHTML = rows.join("");
+      }
+
+      function updateTransportUI() {
+        dom.btnStart.disabled = sim.running;
+        dom.btnPause.disabled = !sim.running;
+
+        dom.statusPill.classList.remove("running", "paused");
+        if (sim.running) {
+          dom.statusPill.classList.add("running");
+          dom.statusText.textContent = `Running (${params.speedMultiplier}x)`;
+        } else if (sim.clock > 0) {
+          dom.statusPill.classList.add("paused");
+          dom.statusText.textContent = "Paused";
+        } else {
+          dom.statusText.textContent = "Ready";
+        }
+      }
+
+      /* ------------------------------------------------------------------------
+         9. EVENT LISTENERS (CONTROLS & SLIDERS)
+         ------------------------------------------------------------------------ */
+      dom.btnStart.addEventListener("click", () => {
+        if (sim.running) return;
+        sim.running = true;
+        sim.lastFrameTs = performance.now();
+        updateTransportUI();
+        requestAnimationFrame(animationLoop);
+      });
+
+      dom.btnPause.addEventListener("click", () => {
+        sim.running = false;
+        sim.lastFrameTs = null;
+        updateTransportUI();
+      });
+
+      dom.btnReset.addEventListener("click", () => {
+        resetSimulation();
+      });
+
+      dom.speedBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+          dom.speedBtns.forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          params.speedMultiplier = Number(btn.dataset.speed);
+          updateTransportUI();
+        });
+      });
+
+      // Parameter Sliders
+      dom.sliderArrival.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        params.meanInterArrival = val;
+        dom.valArrival.textContent = `${val} s`;
+        const perMin = (60 / val).toFixed(1);
+        dom.arrivalRateSummary.textContent = `Arrival Rate: ${perMin} skiers/min`;
+      });
+
+      dom.sliderRegLanes.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        dom.valRegLanes.textContent = val === 1 ? "1 lane" : `${val} lanes`;
+        syncRegularLanes(val);
+      });
+
+      dom.sliderExpressShare.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        params.expressShare = val / 100;
+        dom.valExpressShare.textContent = `${val}%`;
+      });
+
+      dom.sliderRegService.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        params.meanServiceReg = val;
+        dom.valRegService.textContent = `${val} s`;
+      });
+
+      dom.sliderExpService.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        params.meanServiceExp = val;
+        dom.valExpService.textContent = `${val} s`;
+      });
+
+      /* ------------------------------------------------------------------------
+         10. INITIAL BOOT
+         ------------------------------------------------------------------------ */
+      window.addEventListener("DOMContentLoaded", () => {
+        resetSimulation();
+      });
+    })();
+  </script>
+</body>
+</html>
