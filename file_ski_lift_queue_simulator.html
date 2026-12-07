@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ski Lift Queue Simulator</title>
+<style>
+:root{--ink:#172b3a;--muted:#607586;--line:#dce6ec;--snow:#f3f8fb;--blue:#1976a8;--blue2:#dff2fb;--orange:#e68a28;--orange2:#fff0dc;--green:#25845b;--shadow:0 8px 24px #16364a12}
+*{box-sizing:border-box}body{margin:0;background:var(--snow);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(120deg,#123b55,#17658a);color:white;padding:24px max(20px,calc((100vw - 1240px)/2))}
+header h1{margin:0;font-size:clamp(24px,4vw,34px);letter-spacing:-.5px}header p{margin:5px 0 0;color:#d5eaf5}
+main{max-width:1240px;margin:20px auto;padding:0 18px 36px;display:grid;grid-template-columns:310px minmax(0,1fr);gap:18px}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:17px;box-shadow:var(--shadow)}
+h2{font-size:16px;margin:0 0 14px}h3{font-size:14px;margin:0 0 9px}
+.controls{align-self:start}.control{margin:0 0 17px}.control-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:13px;font-weight:650}.value{color:var(--blue);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}.range-note{display:flex;justify-content:space-between;color:#8293a0;font-size:11px;margin-top:-2px}
+select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);font:inherit}
+.buttons{display:flex;gap:8px;margin-top:4px}.buttons button{flex:1;border:0;border-radius:9px;padding:10px 8px;font-weight:700;cursor:pointer;font:inherit}.primary{background:var(--blue);color:white}.secondary{background:#e9f1f5;color:var(--ink)}button:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:12px;color:var(--muted);margin:12px 0 0}
+.content{display:flex;flex-direction:column;gap:18px;min-width:0}.topline{display:flex;justify-content:space-between;align-items:center;gap:12px}.clock{font-size:13px;color:var(--muted)}.clock strong{font-size:21px;color:var(--ink);font-variant-numeric:tabular-nums;margin-left:5px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.stat{background:white;border:1px solid var(--line);border-radius:12px;padding:12px}.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700}.stat .v{font-size:23px;font-weight:750;margin-top:3px;font-variant-numeric:tabular-nums}.stat .sub{font-size:11px;color:var(--muted)}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.lane{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fbfdfe;min-height:200px}.lane-head{padding:10px 11px;background:#edf4f7;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.lane-head b{font-size:13px}.lane-head span{font-size:11px;color:var(--muted)}.lane.express{border-color:#f0d5b3}.lane.express .lane-head{background:var(--orange2)}
+.lane-body{padding:10px;display:flex;flex-direction:column;gap:7px;min-height:150px}.skier{border:1px solid #cbdce5;background:white;border-radius:8px;padding:7px 8px;display:flex;align-items:center;gap:7px;font-size:12px;box-shadow:0 2px 5px #17364a0b}.skier.serving{border:2px solid var(--green);background:#e9f7ef}.skier.express-skier{border-color:#efc48e}.skier .person{font-size:18px}.skier small{display:block;color:var(--muted);font-size:10px}.empty{color:#9aabb5;font-size:12px;text-align:center;padding:28px 4px}
+.util-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}.util{background:#f7fafc;border:1px solid var(--line);border-radius:9px;padding:9px}.util-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}.bar{height:7px;background:#e4edf2;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);border-radius:9px}.util small{color:var(--muted);font-size:10px}
+.log{max-height:245px;overflow:auto;display:flex;flex-direction:column;gap:0}.log-row{display:grid;grid-template-columns:74px 1fr;gap:9px;padding:7px 2px;border-bottom:1px solid #edf2f5;font-size:12px}.log-row time{color:var(--blue);font-variant-numeric:tabular-nums;font-weight:700}.log-row:last-child{border-bottom:0}.log-empty{color:var(--muted);font-size:13px;padding:8px 0}
+.assumptions{font-size:12px;color:var(--muted);margin:0}.assumptions strong{color:var(--ink)}
+@media(max-width:850px){main{grid-template-columns:1fr}.controls{order:0}.content{order:1}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.topline{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header><h1>⛷ Ski Lift Base Area</h1><p>A live discrete-event queueing simulation · Watch the lines build, move, and clear</p></header>
+<main>
+<aside class="panel controls">
+<h2>Simulation controls</h2>
+<div class="control"><div class="control-head"><label for="arrival">Mean time between arrivals</label><span class="value" id="arrivalVal">20 s</span></div><input id="arrival" type="range" min="5" max="60" step="1" value="20"><div class="range-note"><span>5 s</span><span>60 s</span></div></div>
+<div class="control"><div class="control-head"><label for="regularLanes">Regular lanes</label><span class="value" id="lanesVal">3</span></div><input id="regularLanes" type="range" min="1" max="5" step="1" value="3"><div class="range-note"><span>1 lane</span><span>5 lanes</span></div></div>
+<div class="control"><div class="control-head"><label for="expressShare">Express share</label><span class="value" id="shareVal">20%</span></div><input id="expressShare" type="range" min="0" max="50" step="1" value="20"><div class="range-note"><span>0%</span><span>50%</span></div></div>
+<div class="control"><div class="control-head"><label for="regularService">Mean service time · Regular</label><span class="value" id="regularServiceVal">30 s</span></div><input id="regularService" type="range" min="5" max="90" step="1" value="30"><div class="range-note"><span>5 s</span><span>90 s</span></div></div>
+<div class="control"><div class="control-head"><label for="expressService">Mean service time · Express</label><span class="value" id="expressServiceVal">15 s</span></div><input id="expressService" type="range" min="5" max="60" step="1" value="15"><div class="range-note"><span>5 s</span><span>60 s</span></div></div>
+<div class="control"><div class="control-head"><label for="speed">Playback speed</label></div><select id="speed"><option value="1">1× · Real-time pace</option><option value="5">5× · Fast</option><option value="20">20× · Very fast</option></select></div>
+<div class="buttons"><button class="primary" id="start">Start</button><button class="secondary" id="pause" disabled>Pause</button><button class="secondary" id="reset">Reset</button></div>
+<p class="note">Changing a parameter while running applies it to future arrivals and service starts. Existing service times and queued lane assignments stay unchanged.</p>
+</aside>
+<section class="content">
+<div class="panel">
+<div class="topline"><h2 style="margin:0">Lift queue overview</h2><div class="clock">Simulation time <strong id="clock">00:00</strong></div></div>
+<div class="stats" style="margin-top:14px">
+<div class="stat"><div class="k">Skiers loaded</div><div class="v" id="loaded">0</div><div class="sub">Departures completed</div></div>
+<div class="stat"><div class="k">Regular avg wait</div><div class="v" id="regularWait">—</div><div class="sub">Seconds · service start</div></div>
+<div class="stat"><div class="k">Express avg wait</div><div class="v" id="expressWait">—</div><div class="sub">Seconds · service start</div></div>
+<div class="stat"><div class="k">Longest line</div><div class="v" id="longest">0</div><div class="sub">People in one lane</div></div>
+</div>
+</div>
+<div class="panel"><div class="topline"><h2 style="margin:0">Lanes &amp; skiers</h2><span class="clock" id="laneSummary">3 regular · 1 express</span></div><div class="lanes" id="lanes" style="margin-top:13px"></div></div>
+<div class="panel"><h2>Attendant utilization</h2><div class="util-list" id="utilization"></div><p class="note">Utilization = time spent serving ÷ elapsed simulation time. It updates continuously while a skier is in service.</p></div>
+<div class="panel"><div class="topline"><h2 style="margin:0">Event log</h2><span class="clock">Most recent 30 events</span></div><div class="log" id="log" style="margin-top:8px"><div class="log-empty">Press Start to begin the simulation.</div></div></div>
+<div class="panel"><h2>Model assumptions</h2><p class="assumptions">This is a <strong>multiserver, first-come-first-served (FCFS)</strong> queueing model. Regular skiers use <strong>join-the-shortest-queue</strong> routing (ties go to the lowest-numbered regular lane); Express skiers can only use the single Express lane. Arrivals follow a Poisson process (exponential interarrival times), and service times are exponential with separate means for Regular and Express. Each lane has one attendant, skiers never change lanes, and the lift-loading service completion is treated as the skier's departure. Playback speed changes only how quickly simulated events are displayed.</p></div>
+</section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const controls = ['arrival','regularLanes','expressShare','regularService','expressService'];
+  const state = {time:0, events:[], seq:0, nextId:1, lanes:[], loaded:0, waits:{regular:[],express:[]}, longest:0, log:[], running:false, lastFrame:0, accumulator:0};
+  const params = () => ({arrival:+$('arrival').value, laneCount:+$('regularLanes').value, share:+$('expressShare').value/100, regularService:+$('regularService').value, expressService:+$('expressService').value});
+  const randExp = mean => -mean * Math.log(1 - Math.random());
+  const fmtTime = t => {const m=Math.floor(t/60),s=Math.floor(t%60);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')};
+  const fmtWait = arr => arr.length ? (arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1)+' s' : '—';
+  function makeLane(type,index){return {type,index,busy:null,queue:[],busyStart:null,busyTotal:0};}
+  function pushEvent(type,time,lane=null,skier=null){state.events.push({type,time,lane,skier,seq:state.seq++});state.events.sort((a,b)=>a.time-b.time||a.seq-b.seq);}
+  function laneCount(lane){return lane.queue.length+(lane.busy?1:0);}
+  function allLanes(){return state.lanes;}
+  function addLog(message){state.log.unshift({time:state.time,message});state.log=state.log.slice(0,30);}
+  function startService(lane,skier){
+    lane.busy=skier;lane.busyStart=state.time;
+    const wait=state.time-skier.arrival;
+    state.waits[skier.type].push(wait);
+    const mean=skier.type==='express'?params().expressService:params().regularService;
+    const duration=randExp(mean);
+    pushEvent('departure',state.time+duration,lane,skier);
+    addLog(`${skier.label} starts ${lane.type==='express'?'Express':'Regular '+lane.index} service · waited ${wait.toFixed(1)} s`);
+  }
+  function updateLongest(){for(const lane of allLanes())state.longest=Math.max(state.longest,laneCount(lane));}
+  function handleArrival(){
+    const p=params(),isExpress=Math.random()<p.share;
+    const skier={id:state.nextId++,type:isExpress?'express':'regular',arrival:state.time,label:'Skier #'+(state.nextId-1)};
+    let lane;
+    if(isExpress)lane=state.lanes.find(l=>l.type==='express');
+    else lane=state.lanes.filter(l=>l.type==='regular').reduce((best,l)=>!best||laneCount(l)<laneCount(best)?l:best,null);
+    addLog(`${skier.label} arrives (${isExpress?'Express':'Regular'}) → ${lane.type==='express'?'Express':'Regular '+lane.index}`);
+    if(!lane.busy)startService(lane,skier);else lane.queue.push(skier);
+    updateLongest();
+    pushEvent('arrival',state.time+randExp(p.arrival));
+  }
+  function handleDeparture(event){
+    const lane=event.lane,skier=event.skier;
+    lane.busyTotal+=state.time-lane.busyStart;lane.busy=null;lane.busyStart=null;state.loaded++;
+    addLog(`${skier.label} loaded and leaves ${lane.type==='express'?'Express':'Regular '+lane.index}`);
+    if(lane.queue.length)startService(lane,lane.queue.shift());
+    updateLongest();
+  }
+  function processNext(){
+    if(!state.events.length)return;
+    const event=state.events.shift();state.time=event.time;
+    if(event.type==='arrival')handleArrival();else handleDeparture(event);
+    render();
+  }
+  function renderLanes(){
+    const root=$('lanes');root.innerHTML='';
+    state.lanes.forEach(lane=>{
+      const box=document.createElement('div');box.className='lane '+(lane.type==='express'?'express':'');
+      const title=lane.type==='express'?'Express':'Regular '+lane.index;
+      box.innerHTML=`<div class="lane-head"><b>${title}</b><span>${laneCount(lane)} in line</span></div>`;
+      const body=document.createElement('div');body.className='lane-body';
+      if(lane.busy){const el=document.createElement('div');el.className='skier serving '+(lane.busy.type==='express'?'express-skier':'');el.innerHTML=`<span class="person">⛷️</span><span><b>${lane.busy.label}</b><small>Being scanned · attendant busy</small></span>`;body.appendChild(el);}
+      lane.queue.forEach((skier,i)=>{const el=document.createElement('div');el.className='skier '+(skier.type==='express'?'express-skier':'');el.innerHTML=`<span class="person">🧍</span><span><b>${skier.label}</b><small>Waiting · position ${i+1}</small></span>`;body.appendChild(el);});
+      if(!lane.busy&&!lane.queue.length)body.innerHTML='<div class="empty">Attendant available<br>Line is empty</div>';
+      box.appendChild(body);root.appendChild(box);
+    });
+    $('laneSummary').textContent=`${params().laneCount} regular · 1 express`;
+  }
+  function renderUtil(){
+    const root=$('utilization');root.innerHTML='';
+    state.lanes.forEach(lane=>{
+      const used=lane.busyTotal+(lane.busy?state.time-lane.busyStart:0);
+      const pct=state.time>0?Math.min(100,100*used/state.time):0;
+      const title=lane.type==='express'?'Express':'Regular '+lane.index;
+      const el=document.createElement('div');el.className='util';
+      el.innerHTML=`<div class="util-top"><b>${title}</b><strong>${pct.toFixed(1)}%</strong></div><div class="bar"><i style="width:${pct}%"></i></div><small>${used.toFixed(1)} s busy / ${state.time.toFixed(1)} s elapsed</small>`;
+      root.appendChild(el);
+    });
+  }
+  function renderLog(){
+    const root=$('log');root.innerHTML='';
+    if(!state.log.length){root.innerHTML='<div class="log-empty">No events yet.</div>';return;}
+    state.log.forEach(item=>{const row=document.createElement('div');row.className='log-row';const time=document.createElement('time');time.textContent=fmtTime(item.time);const msg=document.createElement('span');msg.textContent=item.message;row.append(time,msg);root.appendChild(row);});
+  }
+  function render(){
+    $('clock').textContent=fmtTime(state.time);$('loaded').textContent=state.loaded;
+    $('regularWait').textContent=fmtWait(state.waits.regular);$('expressWait').textContent=fmtWait(state.waits.express);
+    $('longest').textContent=state.longest;renderLanes();renderUtil();renderLog();
+  }
+  function reset(){
+    state.running=false;state.time=0;state.events=[];state.seq=0;state.nextId=1;state.loaded=0;state.waits={regular:[],express:[]};state.longest=0;state.log=[];state.accumulator=0;
+    const p=params();state.lanes=[];
+    for(let i=1;i<=p.laneCount;i++)state.lanes.push(makeLane('regular',i));
+    state.lanes.push(makeLane('express',1));
+    pushEvent('arrival',randExp(p.arrival));
+    $('start').disabled=false;$('pause').disabled=true;$('start').textContent='Start';render();
+  }
+  function frame(now){
+    if(!state.running)return;
+    if(!state.lastFrame)state.lastFrame=now;
+    const delta=Math.min(100,now-state.lastFrame);state.lastFrame=now;
+    state.accumulator+=delta/1000*+$('speed').value;
+    let steps=0;
+    while(state.events.length && state.events[0].time-state.time<=state.accumulator && steps<250){
+      const advance=state.events[0].time-state.time;state.accumulator-=advance;processNext();steps++;
+    }
+    // Keep the display clock at the last completed event; the event list, not wall-clock timers, drives all model transitions.
+    requestAnimationFrame(frame);
+  }
+  function start(){if(state.running)return;state.running=true;state.lastFrame=0;$('start').disabled=true;$('pause').disabled=false;requestAnimationFrame(frame);}
+  function pause(){state.running=false;$('start').disabled=false;$('pause').disabled=true;state.lastFrame=0;}
+  controls.forEach(id=>$(id).addEventListener('input',()=>{
+    const suffix=id==='regularLanes'?'':id==='expressShare'?'%':' s';
+    const val=$(id).value;
+    $(id+'Val').textContent=val+suffix;
+    if(id==='regularLanes' && !state.running){reset();}
+  }));
+  $('start').addEventListener('click',start);$('pause').addEventListener('click',pause);$('reset').addEventListener('click',reset);
+  $('regularLanes').addEventListener('change',()=>{if(state.running){ // Apply lane-count changes safely at the next user adjustment.
+      const wanted=params().laneCount,regular=state.lanes.filter(l=>l.type==='regular');
+      if(wanted>regular.length){for(let i=regular.length+1;i<=wanted;i++)state.lanes.splice(state.lanes.length-1,0,makeLane('regular',i));}
+      else if(wanted<regular.length){const remove=regular.slice(wanted);if(remove.every(l=>!l.busy&&!l.queue.length))state.lanes=state.lanes.filter(l=>!remove.includes(l));else{$('regularLanes').value=regular.length;$('lanesVal').textContent=regular.length;}}
+      state.lanes.filter(l=>l.type==='regular').forEach((l,i)=>l.index=i+1);render();
+    }else reset();});
+  reset();
+})();
+</script>
+</body>
+</html>
